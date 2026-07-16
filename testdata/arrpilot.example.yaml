@@ -1,0 +1,21 @@
+version: 1
+installation:
+  name: home-media
+  root: /srv/arrpilot
+  timezone: America/Vancouver
+  puid: 1000
+  pgid: 1000
+paths:
+  data: /mnt/storage/data
+  downloads: /mnt/storage/data/torrents
+  incomplete: /mnt/storage/data/torrents/incomplete
+  movies: /mnt/storage/data/media/movies
+  television: /mnt/storage/data/media/tv
+  backups: /mnt/storage/data/backups
+services:
+  sonarr: {enabled: true, port: 8989, image: lscr.io/linuxserver/sonarr:latest}
+  radarr: {enabled: true, port: 7878, image: lscr.io/linuxserver/radarr:latest}
+  prowlarr: {enabled: true, port: 9696, image: lscr.io/linuxserver/prowlarr:latest}
+  qbittorrent: {enabled: true, port: 8080, image: lscr.io/linuxserver/qbittorrent:latest}
+network:
+  exposure: lan
