@@ -21,6 +21,8 @@ const version = "0.1.0"
 type options struct {
 	configPath     string
 	json           bool
+	noColor        bool
+	verbose        bool
 	nonInteractive bool
 	dryRun         bool
 }
@@ -41,6 +43,8 @@ func run(args []string) error {
 	o := options{}
 	fs.StringVar(&o.configPath, "config", "arrpilot.yaml", "configuration file")
 	fs.BoolVar(&o.json, "json", false, "JSON output")
+	fs.BoolVar(&o.noColor, "no-color", false, "disable terminal color")
+	fs.BoolVar(&o.verbose, "verbose", false, "include diagnostic detail")
 	fs.BoolVar(&o.nonInteractive, "non-interactive", false, "never prompt")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "show plan without changes")
 	if e := fs.Parse(args); e != nil {
