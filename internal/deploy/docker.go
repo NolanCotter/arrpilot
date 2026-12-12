@@ -22,7 +22,35 @@ func Apply(ctx context.Context, c config.Config, r Runner) error {
 	// --wait blocks until containers are running/healthy instead of
 	// returning as soon as they are created; the subsequent
 	// verification probes would otherwise race slow-starting services.
-	return compose(ctx, c, r, "up", "-d", "--wait", "--wait-timeout", "300", "--remove-orphans")
+	// Tools-profile jobs (Configarr) are one-shot: `compose up` would
+	// either fail on their exit or report "no service selected" when a
+	// job is the only enabled service, so start the long-running
+	// services by name.
+	names := longRunningServices(c)
+	if len(names) == 0 {
+		return nil
+	}
+	args := []string{"up", "-d", "--wait", "--wait-timeout", "300", "--remove-orphans"}
+	if len(names) != len(c.EnabledServices()) {
+		args = append(args, names...)
+	}
+	return compose(ctx, c, r, args...)
+}
+
+// toolsJob reports whether a catalog service is rendered as a one-shot
+// tools-profile job rather than a long-running container.
+func toolsJob(id string) bool { return id == "configarr" }
+
+// longRunningServices lists the enabled services started by `compose up`.
+func longRunningServices(c config.Config) []string {
+	var names []string
+	for _, named := range c.EnabledServices() {
+		if toolsJob(named.ID) {
+			continue
+		}
+		names = append(names, named.ID)
+	}
+	return names
 }
 func Down(ctx context.Context, c config.Config, r Runner) error {
 	return compose(ctx, c, r, "down", "--remove-orphans")
