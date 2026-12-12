@@ -449,7 +449,7 @@ func configureCore(ctx context.Context, c config.Config, keys map[string]string)
 			if !a.enabled {
 				continue
 			}
-			if err = p.AddApplication(ctx, i, a.name, a.name, internalEndpoint(a.id, internalPortFor(c, a.id)), keys[a.id]); err != nil {
+			if err := p.AddApplication(ctx, i, a.name, a.name, internalEndpoint(a.id, internalPortFor(c, a.id)), keys[a.id]); err != nil {
 				return err
 			}
 		}
