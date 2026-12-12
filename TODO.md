@@ -6,7 +6,8 @@
 - [x] Declarative configuration, environment scan, storage/port validation, and deterministic Compose generation.
 - [x] Docker Compose deploy plan, transaction journal, secure redaction, service health/API checks, and rollback of generated resources.
 - [x] Sonarr, Radarr, Prowlarr, and qBittorrent adapters with connection/configuration paths and mocked tests.
-- [ ] Validate against live Docker containers for each supported image/version before a tagged release. Harness ready (`scripts/e2e-docker.sh`); live-validated 2026-12-12: caddy (`caddy:latest`) and sonarr (`lscr.io/linuxserver/sonarr:latest`) — install verification and HTTP reachability pass. Remaining 14 catalog services need the same live pass before a tagged release.
+- [ ] Validate against live Docker containers for each supported image/version before a tagged release. Harness: `scripts/e2e-docker.sh <service> <image> <port> [path]` (add `MODE=job` for one-shot tools jobs). Live-validated 2026-12-12 (install verification + HTTP/TCP reachability unless noted): caddy (`caddy:latest`, HTTP 200), sonarr (`lscr.io/linuxserver/sonarr:latest`), radarr, prowlarr, qbittorrent (after Host-header/PBKDF2 preseed fixes), jellyfin, seerr, bazarr, lidarr, sabnzbd (after JSON version fix), plex, emby, requestrr (`lscr.io/linuxserver/requestrr:latest`, HTTP 200), configarr (`ghcr.io/raydak-labs/configarr:latest`, one-shot job `compose run --rm` exited 0), homarr (`ghcr.io/homarr-labs/homarr:latest`, HTTP 307 on `/`, healthy under `up --wait`).
+  Gluetun (`qmcgaw/gluetun:latest`) is live-tested as far as credentials allow: the generated Compose validates (`docker compose config --quiet`), the container starts with `cap_add: NET_ADMIN` + `/dev/net/tun` and enables its firewall, then exits 1 with `ERROR VPN settings: OpenVPN settings: custom configuration file: filepath is missing` because no `VPN_SERVICE_PROVIDER`/VPN credentials are supplied. That is a user-secret blocker, not a generation bug.
 
 ## Phase 2 — media experience
 
@@ -34,13 +35,30 @@
   (see Phase 1); the remaining catalog images still need a real deploy
   check via `scripts/e2e-docker.sh` before a tagged release. All other
   integration tests use mocks/httptest servers.
-- Requestrr, Configarr, and Homarr are deployed and reachability-probed only;
-  ArrPilot does not create accounts or perform their first-run setup flows.
+- Requestrr and Homarr are deployed and reachability-probed only; ArrPilot
+  does not create accounts or perform their first-run setup flows. Homarr v1
+  requires `SECRET_ENCRYPTION_KEY`: ArrPilot generates one 64-hex key per
+  installation into `compose/.env` and reuses it on redeploy (losing it makes
+  the Homarr SQLite database under `config/homarr` unreadable). Set
+  `ARRPILOT_HOMARR_SECRET_ENCRYPTION_KEY` to pin your own value.
+- Configarr is a one-shot sync job, not a web service: it has no HTTP
+  listener, so it is rendered in the `tools` Compose profile (`restart: no`,
+  config at `/app/config`, no published ports) and started explicitly with
+  `arrpilot configarr` (`docker compose run --rm configarr`). `arrpilot
+  install` writes a starter `config/configarr/config.yml` with every instance
+  disabled; add URLs/API keys there before the first sync. `compose up` only
+  starts the long-running services, so a configarr-only install performs no
+  `up`.
 - Gluetun: qBittorrent and SABnzbd both listen on container port 8080 by
   default, so run only one download client through the Gluetun namespace
   unless you change ports. VPN credentials come from the generated `.env`
   (`ARRPILOT_VPN_SERVICE_PROVIDER` placeholder only; Gluetun reads the rest
-  from its own configuration).
+  from its own configuration). Without a real provider/custom config the
+  container starts, enables its firewall (proving `cap_add: NET_ADMIN` and
+  `/dev/net/tun` work) and then exits 1 with `ERROR VPN settings: OpenVPN
+  settings: custom configuration file: filepath is missing`, so `install`
+  reports it unhealthy — supply VPN credentials before enabling Gluetun in a
+  live install.
 - Importer understands ArrPilot-style Compose files (list-form
   `environment`/`ports`/`volumes`). Map-form environment and long-syntax
   port/volume entries are not parsed; relative `/data` host paths are kept
