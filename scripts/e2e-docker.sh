@@ -24,7 +24,9 @@ cleanup() {
     if [ -f "$WORK/root/compose/compose.yaml" ]; then
       docker compose -f "$WORK/root/compose/compose.yaml" down -v >/dev/null 2>&1 || true
     fi
-    rm -rf "$WORK"
+    # Container-created files may be owned by the service user; fall
+    # back to removing the tree as root inside a throwaway container.
+    rm -rf "$WORK" 2>/dev/null || docker run --rm -v "$(dirname "$WORK"):/host" alpine rm -rf "/host/$(basename "$WORK")"
   else
     echo "KEEP=1: work dir preserved at $WORK" >&2
   fi
