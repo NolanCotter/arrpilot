@@ -19,7 +19,10 @@ func (CommandRunner) Run(ctx context.Context, name string, args ...string) ([]by
 }
 
 func Apply(ctx context.Context, c config.Config, r Runner) error {
-	return compose(ctx, c, r, "up", "-d", "--remove-orphans")
+	// --wait blocks until containers are running/healthy instead of
+	// returning as soon as they are created; the subsequent
+	// verification probes would otherwise race slow-starting services.
+	return compose(ctx, c, r, "up", "-d", "--wait", "--wait-timeout", "300", "--remove-orphans")
 }
 func Down(ctx context.Context, c config.Config, r Runner) error {
 	return compose(ctx, c, r, "down", "--remove-orphans")

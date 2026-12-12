@@ -4,9 +4,18 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/NolanCotter/arrpilot/internal/config"
 	"github.com/NolanCotter/arrpilot/internal/integrations"
+)
+
+// verifyTimeout bounds how long Verify waits for a freshly started
+// service to begin answering; verifyPollInterval is the retry gap.
+// LinuxServer first-boot init can take well over a minute.
+var (
+	verifyTimeout      = 180 * time.Second
+	verifyPollInterval = 2 * time.Second
 )
 
 type Check struct {
@@ -35,7 +44,7 @@ func Verify(ctx context.Context, c config.Config, keys map[string]string) Report
 	for _, named := range c.EnabledServices() {
 		svc := integrations.ForService(named.ID, client)
 		inst := integrations.Instance{ID: named.ID, BaseURL: endpoint(named.Service.Port), APIKey: keys[named.ID]}
-		e := svc.TestConnection(ctx, inst)
+		e := probeWithRetry(ctx, svc, inst)
 		if e != nil {
 			report.Checks = append(report.Checks, Check{named.DisplayName + " API", "fail", e.Error()})
 		} else {
@@ -54,3 +63,26 @@ func (r *Report) Warn(name, detail string) {
 }
 
 func endpoint(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
+
+// probeWithRetry polls TestConnection until it succeeds, the verify
+// timeout elapses, or the context ends. Freshly started containers
+// need a grace period before their HTTP listener accepts probes.
+func probeWithRetry(ctx context.Context, svc integrations.Service, inst integrations.Instance) error {
+	deadline := time.Now().Add(verifyTimeout)
+	for {
+		err := svc.TestConnection(ctx, inst)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
+			return err
+		}
+		timer := time.NewTimer(verifyPollInterval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
