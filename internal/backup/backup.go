@@ -127,11 +127,11 @@ func collect(c config.Config) ([]collectedFile, error) {
 	return files, nil
 }
 
-// Create writes a verified backup into destination (which must not already
-// contain a manifest) and returns its manifest.
+// Create writes a verified backup into destination (which must not
+// already exist) and returns its manifest.
 func Create(c config.Config, destination string) (Manifest, error) {
-	if _, err := os.Stat(filepath.Join(destination, ManifestName)); err == nil {
-		return Manifest{}, fmt.Errorf("backup destination %s already contains a manifest; choose a new directory", destination)
+	if _, err := os.Lstat(destination); !os.IsNotExist(err) {
+		return Manifest{}, fmt.Errorf("backup destination %s already exists or is inaccessible; choose a new directory", destination)
 	}
 	files, err := collect(c)
 	if err != nil {
@@ -140,12 +140,11 @@ func Create(c config.Config, destination string) (Manifest, error) {
 	if len(files) == 0 {
 		return Manifest{}, fmt.Errorf("no application configuration found to back up under %s", c.Installation.Root)
 	}
-	if err := os.MkdirAll(destination, 0750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(destination), 0750); err != nil {
 		return Manifest{}, err
 	}
-	tmp := destination + ".tmp"
-	_ = os.RemoveAll(tmp)
-	if err := os.MkdirAll(tmp, 0750); err != nil {
+	tmp, err := os.MkdirTemp(filepath.Dir(destination), ".arrpilot-backup-*")
+	if err != nil {
 		return Manifest{}, err
 	}
 	defer os.RemoveAll(tmp)

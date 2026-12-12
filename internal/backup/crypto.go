@@ -107,6 +107,7 @@ func ExportEncrypted(c config.Config, destination, passphrase string) (Manifest,
 		return Manifest{}, err
 	}
 	defer os.RemoveAll(tmpDir)
+	tmpDir = filepath.Join(tmpDir, "backup")
 	manifest, err := Create(c, tmpDir)
 	if err != nil {
 		return Manifest{}, err

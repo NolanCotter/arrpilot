@@ -190,3 +190,21 @@ func TestRestoreRejectsUnsafeTargets(t *testing.T) {
 		t.Error("accepted symlink")
 	}
 }
+
+func TestCreatePreservesExistingDirectories(t *testing.T) {
+	c := testConfig(t)
+	dest := filepath.Join(t.TempDir(), "backup")
+	marker := dest + ".tmp"
+	if err := os.WriteFile(marker, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(c, dest); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(marker); err != nil || string(b) != "keep" {
+		t.Fatal("changed unrelated temporary file")
+	}
+	if _, err := Create(c, t.TempDir()); err == nil {
+		t.Fatal("accepted existing destination")
+	}
+}
