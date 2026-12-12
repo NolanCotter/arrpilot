@@ -78,6 +78,22 @@ func TestSABnzbdConnectionParsesVersion(t *testing.T) {
 	}
 }
 
+func TestSABnzbdConnectionParsesJSONVersion(t *testing.T) {
+	// SABnzbd 5.x answers mode=version with JSON, not XML.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("mode") != "version" || r.URL.Query().Get("apikey") != "secret" {
+			w.WriteHeader(403)
+			return
+		}
+		_, _ = w.Write([]byte(`{"version":"5.1.3"}`))
+	}))
+	defer srv.Close()
+	s := SABnzbd{Client: NewClient()}
+	if e := s.TestConnection(context.Background(), Instance{BaseURL: srv.URL, APIKey: "secret"}); e != nil {
+		t.Fatalf("JSON version response rejected: %v", e)
+	}
+}
+
 func TestJellyfinLibraryCreation(t *testing.T) {
 	var posted map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

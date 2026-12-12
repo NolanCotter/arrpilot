@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -28,10 +29,18 @@ func (s SABnzbd) TestConnection(ctx context.Context, i Instance) error {
 		return fmt.Errorf("SABnzbd returned HTTP %d", resp.StatusCode)
 	}
 	body, _ := io.ReadAll(resp.Body)
-	if !strings.Contains(string(body), "<version>") {
-		return fmt.Errorf("SABnzbd returned an unexpected response (check the API key)")
+	// SABnzbd ≤4 answers XML (<version>…</version>); SABnzbd 5 answers
+	// JSON ({"version":"…"}). Accept either shape.
+	var versionReply struct {
+		Version string `json:"version"`
 	}
-	return nil
+	if json.Unmarshal(body, &versionReply) == nil && versionReply.Version != "" {
+		return nil
+	}
+	if strings.Contains(string(body), "<version>") {
+		return nil
+	}
+	return fmt.Errorf("SABnzbd returned an unexpected response (check the API key)")
 }
 
 func sabURL(i Instance, q url.Values) string {
