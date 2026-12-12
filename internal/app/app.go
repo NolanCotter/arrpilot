@@ -143,6 +143,15 @@ func execute(ctx context.Context, c config.Config, runner deploy.Runner) (valida
 	if e := deploy.Validate(ctx, c, runner); e != nil {
 		return validation.Report{}, e
 	}
+	// Pre-seed the qBittorrent WebUI password hash before first start
+	// so the operator-supplied password (env/keyring) is the one the
+	// fresh container expects; never overwrites an existing hash.
+	if c.Services.QBittorrent.Enabled {
+		pw := secrets.Lookup("ARRPILOT_QBIT_PASSWORD", "arrpilot-qbittorrent-password")
+		if e := deploy.EnsureQBittorrentPasswordConfig(c.Installation.Root, pw); e != nil {
+			return validation.Report{}, fmt.Errorf("seed qBittorrent WebUI password: %w", e)
+		}
+	}
 	if e := deploy.Apply(ctx, c, runner); e != nil {
 		return validation.Report{}, e
 	}
@@ -362,6 +371,13 @@ func collectKeys(ctx context.Context, c config.Config) (map[string]string, error
 			keys["sabnzbd"] = k
 		}
 	}
+	// qBittorrent's WebUI password travels in the keys map under its
+	// service ID so validation can log in the same way configure does.
+	if named, _ := c.ServiceByID("qbittorrent"); named.Service.Enabled {
+		if v := secrets.Lookup("ARRPILOT_QBIT_PASSWORD", "arrpilot-qbittorrent-password"); v != "" {
+			keys["qbittorrent"] = v
+		}
+	}
 	return keys, nil
 }
 
@@ -386,16 +402,23 @@ func configureAll(ctx context.Context, c config.Config, keys map[string]string) 
 // configureCore wires qBittorrent (and SABnzbd categories) into the *arr
 // apps and Prowlarr indexers sync. Failures here abort the install.
 func configureCore(ctx context.Context, c config.Config, keys map[string]string) error {
-	password := secrets.Lookup("ARRPILOT_QBIT_PASSWORD", "arrpilot-qbittorrent-password")
+	password := keys["qbittorrent"]
+	if password == "" {
+		password = secrets.Lookup("ARRPILOT_QBIT_PASSWORD", "arrpilot-qbittorrent-password")
+	}
 	if c.Services.QBittorrent.Enabled && strings.TrimSpace(password) == "" {
-		return fmt.Errorf("ARRPILOT_QBIT_PASSWORD (or keyring arrpilot-qbittorrent-password) is required to configure qBittorrent safely; generated credentials are not persisted")
+		return fmt.Errorf("ARRPILOT_QBIT_PASSWORD (or keyring arrpilot-qbittorrent-password) is required to configure qBittorrent safely")
 	}
 	if c.Services.QBittorrent.Enabled {
 		user := secrets.Lookup("ARRPILOT_QBIT_USERNAME", "arrpilot-qbittorrent-username")
 		if user == "" {
 			user = "admin"
 		}
-		qbit, err := integrations.LoginQBittorrent(ctx, endpoint(c.Services.QBittorrent.Port), user, password)
+		// qBittorrent rejects Host headers whose port differs from
+		// its listening port, so present the internal endpoint's
+		// host:port even when dialing through the mapped host port.
+		hostHeader := fmt.Sprintf("127.0.0.1:%d", deploy.InternalPort("qbittorrent", c.Services.QBittorrent))
+		qbit, err := integrations.LoginQBittorrent(ctx, endpoint(c.Services.QBittorrent.Port), user, password, hostHeader)
 		if err != nil {
 			return err
 		}

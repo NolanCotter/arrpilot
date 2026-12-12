@@ -11,7 +11,13 @@ import (
 	"time"
 )
 
-type Instance struct{ ID, BaseURL, APIKey string }
+type Instance struct {
+	ID, BaseURL, APIKey string
+	// HostHeader, when set, overrides the HTTP Host header. qBittorrent
+	// validates that the Host port matches its listening port, so
+	// probes through a mapped host port must present the internal one.
+	HostHeader string
+}
 type HealthIssue struct{ Service, Detail string }
 type Service interface {
 	ID() string

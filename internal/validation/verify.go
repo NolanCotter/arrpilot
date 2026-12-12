@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/NolanCotter/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/deploy"
 	"github.com/NolanCotter/arrpilot/internal/integrations"
 )
 
@@ -44,6 +45,11 @@ func Verify(ctx context.Context, c config.Config, keys map[string]string) Report
 	for _, named := range c.EnabledServices() {
 		svc := integrations.ForService(named.ID, client)
 		inst := integrations.Instance{ID: named.ID, BaseURL: endpoint(named.Service.Port), APIKey: keys[named.ID]}
+		if named.ID == "qbittorrent" {
+			// qBittorrent validates the Host header port against its
+			// listening port; present the internal endpoint's.
+			inst.HostHeader = fmt.Sprintf("127.0.0.1:%d", deploy.InternalPort(named.ID, named.Service))
+		}
 		e := probeWithRetry(ctx, svc, inst)
 		if e != nil {
 			report.Checks = append(report.Checks, Check{named.DisplayName + " API", "fail", e.Error()})
