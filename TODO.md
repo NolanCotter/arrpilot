@@ -6,7 +6,7 @@
 - [x] Declarative configuration, environment scan, storage/port validation, and deterministic Compose generation.
 - [x] Docker Compose deploy plan, transaction journal, secure redaction, service health/API checks, and rollback of generated resources.
 - [x] Sonarr, Radarr, Prowlarr, and qBittorrent adapters with connection/configuration paths and mocked tests.
-- [ ] Validate against live Docker containers for each supported image/version before a tagged release.
+- [ ] Validate against live Docker containers for each supported image/version before a tagged release. Harness ready (`scripts/e2e-docker.sh`); live-validated 2026-12-12: caddy (`caddy:latest`) and sonarr (`lscr.io/linuxserver/sonarr:latest`) — install verification and HTTP reachability pass. Remaining 14 catalog services need the same live pass before a tagged release.
 
 ## Phase 2 — media experience
 
@@ -30,8 +30,10 @@
 
 ## Remaining limitations
 
-- No live-Docker validation yet: all integration tests use mocks/httptest
-  servers. Each image/version still needs a real deploy check (Phase 1 item).
+- Live-Docker validation is partial: caddy and sonarr are live-validated
+  (see Phase 1); the remaining catalog images still need a real deploy
+  check via `scripts/e2e-docker.sh` before a tagged release. All other
+  integration tests use mocks/httptest servers.
 - Requestrr, Configarr, and Homarr are deployed and reachability-probed only;
   ArrPilot does not create accounts or perform their first-run setup flows.
 - Gluetun: qBittorrent and SABnzbd both listen on container port 8080 by
