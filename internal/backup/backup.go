@@ -81,23 +81,32 @@ type collectedFile struct {
 func collect(c config.Config) ([]collectedFile, error) {
 	var files []collectedFile
 	for _, src := range Sources(c) {
-		info, err := os.Stat(src)
+		info, err := os.Lstat(src)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue
 			}
 			return nil, err
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("refusing symbolic link: %s", src)
+		}
 		if !info.IsDir() {
-			files = append(files, collectedFile{archivePath: filepath.Base(src), hostPath: src})
+			rel, e := filepath.Rel(c.Installation.Root, src)
+			if e != nil {
+				rel = filepath.Base(src)
+			}
+			files = append(files, collectedFile{archivePath: rel, hostPath: src})
 			continue
 		}
-		parent := filepath.Dir(src)
+		// Archive paths are relative to the installation root so Restore
+		// can extract them back under a (possibly different) root.
+		parent := c.Installation.Root
 		err = filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
-			if d.IsDir() {
+			if d.IsDir() || !d.Type().IsRegular() {
 				return nil
 			}
 			rel, e := filepath.Rel(parent, path)
@@ -188,7 +197,7 @@ func writeArchive(c config.Config, files []collectedFile, archivePath string) (M
 		if err != nil {
 			return Manifest{}, err
 		}
-		manifest.Files = append(manifest.Files, Entry{Path: cf.archivePath, Size: info.Size(), SHA256: hex.EncodeToString(h.Sum(nil))})
+		manifest.Files = append(manifest.Files, Entry{Path: filepath.ToSlash(cf.archivePath), Size: info.Size(), SHA256: hex.EncodeToString(h.Sum(nil))})
 		manifest.TotalBytes += info.Size()
 	}
 	if err := tw.Close(); err != nil {
@@ -209,6 +218,9 @@ func LoadManifest(dir string) (Manifest, error) {
 	var m Manifest
 	if err := json.Unmarshal(b, &m); err != nil {
 		return Manifest{}, fmt.Errorf("parse manifest: %w", err)
+	}
+	if m.Version != 1 || (m.Archive != "" && m.Archive != ArchiveName) {
+		return Manifest{}, fmt.Errorf("unknown backup format")
 	}
 	return m, nil
 }
@@ -235,6 +247,10 @@ func Verify(dir string) error {
 	defer gz.Close()
 	want := map[string]Entry{}
 	for _, e := range m.Files {
+		if _, duplicate := want[e.Path]; duplicate || !fs.ValidPath(e.Path) ||
+			strings.ContainsAny(e.Path, "\\:") || e.Path == "." {
+			return fmt.Errorf("invalid manifest entry %q", e.Path)
+		}
 		want[e.Path] = e
 	}
 	tr := tar.NewReader(gz)
@@ -247,7 +263,7 @@ func Verify(dir string) error {
 			return err
 		}
 		entry, ok := want[hdr.Name]
-		if !ok {
+		if !ok || hdr.Typeflag != tar.TypeReg {
 			return fmt.Errorf("archive contains unexpected file %q", hdr.Name)
 		}
 		h := sha256.New()
@@ -286,6 +302,31 @@ func Restore(dir, targetRoot string, opts RestoreOptions) error {
 	if err != nil {
 		return err
 	}
+	// Check the full restore plan before creating any files.
+	for _, e := range m.Files {
+		dest, err := safeJoin(targetRoot, e.Path)
+		if err != nil {
+			return err
+		}
+		if info, err := os.Lstat(dest); err == nil {
+			if !info.Mode().IsRegular() || !opts.Force {
+				return fmt.Errorf("%s already exists (use --force for regular files)", dest)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if opts.DryRun {
+		return nil
+	}
+	if err := os.MkdirAll(targetRoot, 0750); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(targetRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	archivePath := filepath.Join(dir, m.Archive)
 	if m.Archive == "" {
 		archivePath = filepath.Join(dir, ArchiveName)
@@ -309,20 +350,22 @@ func Restore(dir, targetRoot string, opts RestoreOptions) error {
 		if err != nil {
 			return err
 		}
-		dest, err := safeJoin(targetRoot, hdr.Name)
-		if err != nil {
+		if _, err := safeJoin(targetRoot, hdr.Name); err != nil {
 			return err
 		}
-		if opts.DryRun {
-			continue
+		parent := ""
+		parts := strings.Split(hdr.Name, "/")
+		for _, part := range parts[:len(parts)-1] {
+			parent = filepath.Join(parent, part)
+			if err := root.Mkdir(parent, 0750); err != nil && !os.IsExist(err) {
+				return err
+			}
 		}
-		if _, err := os.Stat(dest); err == nil && !opts.Force {
-			return fmt.Errorf("%s already exists (use --force to overwrite)", dest)
+		flags := os.O_CREATE | os.O_WRONLY | os.O_EXCL
+		if opts.Force {
+			flags = os.O_CREATE | os.O_WRONLY | os.O_TRUNC
 		}
-		if err := os.MkdirAll(filepath.Dir(dest), 0750); err != nil {
-			return err
-		}
-		out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+		out, err := root.OpenFile(filepath.FromSlash(hdr.Name), flags, 0600)
 		if err != nil {
 			return err
 		}
@@ -338,11 +381,19 @@ func Restore(dir, targetRoot string, opts RestoreOptions) error {
 }
 
 func safeJoin(root, name string) (string, error) {
-	clean := filepath.Clean("/" + filepath.FromSlash(name))
-	dest := filepath.Join(root, clean)
-	rel, err := filepath.Rel(root, dest)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+	if !fs.ValidPath(name) || !filepath.IsLocal(name) || name == "." || strings.ContainsAny(name, "\\:") {
 		return "", fmt.Errorf("unsafe archive path %q", name)
+	}
+	dest := root
+	for _, component := range strings.Split(name, "/") {
+		dest = filepath.Join(dest, component)
+		info, err := os.Lstat(dest)
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("restore target contains a symbolic link: %s", dest)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
 	}
 	return dest, nil
 }

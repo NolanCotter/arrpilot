@@ -22,11 +22,11 @@ import (
 
 // SupportInfo describes the data captured in a support bundle.
 type SupportInfo struct {
-	Version    string `json:"version"`
-	OS         string `json:"os"`
-	Arch       string `json:"arch"`
-	GoVersion  string `json:"goVersion"`
-	ExportedAt string `json:"exportedAt"`
+	Version    string   `json:"version"`
+	OS         string   `json:"os"`
+	Arch       string   `json:"arch"`
+	GoVersion  string   `json:"goVersion"`
+	ExportedAt string   `json:"exportedAt"`
 	Services   []string `json:"services"`
 }
 

@@ -46,7 +46,7 @@ func TestCreateAndVerifyBackup(t *testing.T) {
 	}
 	found := false
 	for _, e := range m.Files {
-		if e.Path == filepath.Join("sonarr", "config.xml") {
+		if e.Path == filepath.Join("config", "sonarr", "config.xml") {
 			found = true
 		}
 		if strings.HasSuffix(e.Path, ".log") {
@@ -173,5 +173,20 @@ func TestSupportBundleIsRedacted(t *testing.T) {
 	}
 	if _, ok := found["support.json"]; !ok {
 		t.Fatal("missing support.json")
+	}
+}
+
+func TestRestoreRejectsUnsafeTargets(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"../data", "/tmp/file", "config/../data", "config\\file", "."} {
+		if _, err := safeJoin(root, name); err == nil {
+			t.Errorf("accepted %q", name)
+		}
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, "config")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := safeJoin(root, "config/sonarr/config.xml"); err == nil {
+		t.Error("accepted symlink")
 	}
 }

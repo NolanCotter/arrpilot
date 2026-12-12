@@ -20,7 +20,7 @@ var sensitiveParams = map[string]bool{
 // support bundles). It handles key=value/key: value assignments, JSON
 // string fields, Bearer tokens and credential query parameters.
 func Redact(value string) string {
-	value = bearer.ReplaceAllString("Bearer " + mask)
+	value = bearer.ReplaceAllString(value, "Bearer "+mask)
 	value = assignments.ReplaceAllString(value, "$1="+mask)
 	value = jsonSecret.ReplaceAllString(value, "${1}"+mask+"${3}")
 	return value

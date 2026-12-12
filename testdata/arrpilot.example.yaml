@@ -11,6 +11,7 @@ paths:
   incomplete: /mnt/storage/data/torrents/incomplete
   movies: /mnt/storage/data/media/movies
   television: /mnt/storage/data/media/tv
+  music: /mnt/storage/data/media/music
   backups: /mnt/storage/data/backups
 services:
   sonarr: {enabled: true, port: 8989, image: lscr.io/linuxserver/sonarr:latest}

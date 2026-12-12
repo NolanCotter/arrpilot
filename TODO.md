@@ -10,12 +10,45 @@
 
 ## Phase 2 — media experience
 
-- [ ] Jellyfin, Seerr, Bazarr, quality wizard, Recyclarr, and request/library connections.
+- [x] Jellyfin, Seerr, Bazarr, quality wizard, Recyclarr, and request/library connections.
+  Quality presets (`arrpilot quality`) render a Recyclarr configuration;
+  `arrpilot recyclarr` runs the sync. Media-server/request tokens are read
+  from environment variables; missing tokens skip that wiring with a warning.
 
 ## Phase 3 — reliability
 
-- [ ] Import existing services, application-config backups, encrypted export, full repair, updates, and support bundles.
+- [x] Import existing services, application-config backups, encrypted export, full repair, updates, and support bundles.
+  `arrpilot import --from <root>`, `backup`/`restore`, `export`/`import-encrypted`
+  (AES-256-GCM, passphrase in `ARRPILOT_BACKUP_PASSPHRASE`), `repair`, `update`,
+  and `support` are implemented and covered by unit tests with mocked services.
 
 ## Phase 4 — extended services
 
-- [ ] SABnzbd, Lidarr, Requestrr, Plex, Emby, Configarr, Gluetun, Caddy, and Homarr.
+- [x] SABnzbd, Lidarr, Requestrr, Plex, Emby, Configarr, Gluetun, Caddy, and Homarr.
+  All sixteen catalog services deploy via generated Compose. SABnzbd is wired
+  as a download client and Plex/Emby libraries are created when tokens are set.
+
+## Remaining limitations
+
+- No live-Docker validation yet: all integration tests use mocks/httptest
+  servers. Each image/version still needs a real deploy check (Phase 1 item).
+- Requestrr, Configarr, and Homarr are deployed and reachability-probed only;
+  ArrPilot does not create accounts or perform their first-run setup flows.
+- Gluetun: qBittorrent and SABnzbd both listen on container port 8080 by
+  default, so run only one download client through the Gluetun namespace
+  unless you change ports. VPN credentials come from the generated `.env`
+  (`ARRPILOT_VPN_SERVICE_PROVIDER` placeholder only; Gluetun reads the rest
+  from its own configuration).
+- Importer understands ArrPilot-style Compose files (list-form
+  `environment`/`ports`/`volumes`). Map-form environment and long-syntax
+  port/volume entries are not parsed; relative `/data` host paths are kept
+  as written.
+- Quality presets apply through the generated Recyclarr config, not by
+  writing profiles into the *arr APIs directly. The Recyclarr schedule in
+  `arrpilot.yaml` is recorded for an external scheduler; there is no daemon.
+- Secrets stay out of YAML: qBittorrent credentials and media-server tokens
+  come from environment variables, and *arr/SABnzbd API keys are discovered
+  from service config files. There is no OS-keyring integration yet.
+- `uninstall` removes only journal-listed generated files (the Compose
+  project directory) unless `--purge-config` is given; user data under the
+  data paths is never removed.

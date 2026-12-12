@@ -124,8 +124,8 @@ type Network struct {
 
 // Quality holds the quality-profile preset and the optional Recyclarr sync.
 type Quality struct {
-	Preset    string           `yaml:"preset"`
-	Recyclarr RecyclarrConfig  `yaml:"recyclarr"`
+	Preset    string          `yaml:"preset"`
+	Recyclarr RecyclarrConfig `yaml:"recyclarr"`
 }
 
 // RecyclarrConfig toggles the Recyclarr tool service and its sync schedule.

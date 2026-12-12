@@ -38,8 +38,8 @@ type Network struct {
 }
 type Healthcheck struct {
 	Test     []string `yaml:"test"`
-	Interval string `yaml:"interval"`
-	Timeout  string `yaml:"timeout"`
+	Interval string   `yaml:"interval"`
+	Timeout  string   `yaml:"timeout"`
 	Retries  int      `yaml:"retries"`
 }
 
@@ -78,6 +78,10 @@ func Definition(id string) (definition, bool) {
 	d, ok := definitions[id]
 	return d, ok
 }
+
+// InternalPort returns the container-side port for a service, falling back
+// to the configured host port for services without a catalog entry.
+func InternalPort(id string, spec config.Service) int { return internalPort(id, spec) }
 
 // internalPort returns the container-side port for a service, falling back to
 // the configured host port for services without a catalog entry.

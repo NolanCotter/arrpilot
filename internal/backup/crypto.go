@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
@@ -27,35 +27,11 @@ import (
 const exportMagic = "ARRPILOT1\n"
 const pbkdf2Iterations = 210_000
 
-func pbkdf2SHA256(password []byte, salt []byte, iterations, keyLen int) []byte {
-	var dk []byte
-	for block := 1; len(dk) < keyLen; block++ {
-		mac := hmac.New(sha256.New, password)
-		mac.Write(salt)
-		var blockNum [4]byte
-		binary.BigEndian.PutUint32(blockNum[:], uint32(block))
-		mac.Write(blockNum[:])
-		u := mac.Sum(nil)
-		t := make([]byte, len(u))
-		copy(t, u)
-		for i := 1; i < iterations; i++ {
-			mac = hmac.New(sha256.New, password)
-			mac.Write(u)
-			u = mac.Sum(nil)
-			for j := range t {
-				t[j] ^= u[j]
-			}
-		}
-		dk = append(dk, t...)
-	}
-	return dk[:keyLen]
-}
-
 func deriveKey(passphrase string, salt []byte, iterations int) ([]byte, error) {
 	if len(passphrase) < 8 {
 		return nil, fmt.Errorf("backup passphrase must be at least 8 characters")
 	}
-	return pbkdf2SHA256([]byte(passphrase), salt, iterations, 32), nil
+	return pbkdf2.Key(sha256.New, passphrase, salt, iterations, 32)
 }
 
 func encryptBytes(plaintext []byte, passphrase string) ([]byte, error) {

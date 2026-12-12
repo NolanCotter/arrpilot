@@ -6,7 +6,7 @@ ArrPilot separates user interaction from operations that alter a host. `cmd/arrp
 
 ## Configuration ownership
 
-`arrpilot.yaml` is the source of intent. Generated Compose assets are owned by ArrPilot and carry labels. User media and download paths are never removed. Existing containers are only inspected in Phase 1; importing and mutating them is deferred until Phase 3.
+`arrpilot.yaml` is the source of intent. Generated Compose assets are owned by ArrPilot and carry labels. User media and download paths are never removed. `internal/importer` can read an existing installation (its Compose file and service config directories) and produce an equivalent declarative configuration without modifying the source; after import, ArrPilot manages the stack through its own generated Compose project.
 
 ## Paths
 
@@ -14,7 +14,7 @@ Compatible services mount one host data root at `/data`. This prevents remote-pa
 
 ## Secrets
 
-Secrets are accepted through environment variables or protected local state, never written into generated Compose files or structured logs. The redactor is centralized. Phase 1 discovers Arr API keys from mounted configuration only after service health succeeds. Exportable encrypted secret backups and OS keyring support are Phase 3 work.
+Secrets are accepted through environment variables or protected local state, never written into generated Compose files or structured logs. The redactor is centralized. Arr API keys are discovered from mounted configuration only after service health succeeds; SABnzbd's key is discovered the same way, and media-server/request tokens come from environment variables. `internal/backup` provides checksummed config backups and AES-256-GCM encrypted export/import. OS keyring integration is not implemented.
 
 ## Transactions and rollback
 
