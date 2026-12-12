@@ -3,6 +3,8 @@ package validation
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"time"
 
@@ -43,6 +45,19 @@ func Verify(ctx context.Context, c config.Config, keys map[string]string) Report
 	client := integrations.NewClient()
 	var report Report
 	for _, named := range c.EnabledServices() {
+		if named.ID == "configarr" {
+			// Configarr is a one-shot tools-profile job with no HTTP
+			// listener, so an HTTP probe can never succeed. Verify the
+			// generated configuration instead; `arrpilot configarr` runs
+			// the actual sync.
+			p := filepath.Join(c.Installation.Root, "config", "configarr", "config.yml")
+			if _, err := os.Stat(p); err != nil {
+				report.Checks = append(report.Checks, Check{named.DisplayName + " job", "fail", "generated configuration missing: " + p})
+			} else {
+				report.Checks = append(report.Checks, Check{named.DisplayName + " job", "pass", "tool job rendered; run `arrpilot configarr` to sync"})
+			}
+			continue
+		}
 		svc := integrations.ForService(named.ID, client)
 		inst := integrations.Instance{ID: named.ID, BaseURL: endpoint(named.Service.Port), APIKey: keys[named.ID]}
 		if named.ID == "qbittorrent" {

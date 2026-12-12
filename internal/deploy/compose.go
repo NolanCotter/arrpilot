@@ -1,6 +1,8 @@
 package deploy
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,7 +29,7 @@ type Service struct {
 	Networks      []string          `yaml:"networks"`
 	NetworkMode   string            `yaml:"network_mode,omitempty"`
 	Profiles      []string          `yaml:"profiles,omitempty"`
-	Capabilities  []string          `yaml:"capabilities,omitempty"`
+	Capabilities  []string          `yaml:"cap_add,omitempty"`
 	Devices       []string          `yaml:"devices,omitempty"`
 	Labels        map[string]string `yaml:"labels"`
 	SecurityOpt   []string          `yaml:"security_opt"`
@@ -69,8 +71,15 @@ var definitions = map[string]definition{
 	"plex":        {id: "plex", internalPort: 32400, configPath: "/config", dataMount: true, extraEnv: []string{"VERSION=docker"}, devices: []string{"/dev/dri:/dev/dri"}},
 	"emby":        {id: "emby", internalPort: 8096, configPath: "/config", dataMount: true},
 	"requestrr":   {id: "requestrr", internalPort: 4545, configPath: "/config"},
-	"configarr":   {id: "configarr", internalPort: 3100, configPath: "/config"},
-	"homarr":      {id: "homarr", internalPort: 7575, configPath: "/app/data"},
+	// Configarr is a one-shot sync job, not a web service: it reads
+	// /app/config/config.yml and exits. It is rendered into the tools
+	// profile so `compose up` never waits on a container that has
+	// already finished, and it is started explicitly by `arrpilot
+	// configarr` (compose run --rm).
+	"configarr": {id: "configarr", internalPort: 3100, configPath: "/app/config"},
+	// Homarr v1 keeps its SQLite database under /appdata and refuses to
+	// start without SECRET_ENCRYPTION_KEY (see homarrService).
+	"homarr": {id: "homarr", internalPort: 7575, configPath: "/appdata"},
 }
 
 // Definition returns the Compose definition for a catalog service.
@@ -112,6 +121,10 @@ func Build(c config.Config) Compose {
 			compose.Services["gluetun"] = gluetunService(c, named.Service)
 		case "caddy":
 			compose.Services["caddy"] = caddyService(c, named.Service)
+		case "configarr":
+			compose.Services["configarr"] = configarrService(c, named.Service)
+		case "homarr":
+			compose.Services["homarr"] = homarrService(c, named.Service)
 		default:
 			compose.Services[named.ID] = standardService(c, named)
 		}
@@ -242,6 +255,60 @@ func recyclarrService(c config.Config) Service {
 	}
 }
 
+// configarrService renders Configarr as a one-shot tools-profile job.
+// Configarr has no HTTP listener: it clones the TRaSH-Guides data, syncs
+// every enabled instance from config.yml, then exits. Publishing a port or
+// joining the default compose start set would therefore fail `up --wait`.
+func configarrService(c config.Config, spec config.Service) Service {
+	env := []string{
+		"TZ=" + c.Installation.Timezone,
+		"CONFIG_LOCATION=/app/config/config.yml",
+		"SECRETS_LOCATION=/app/config/secrets.yml",
+	}
+	sort.Strings(env)
+	return Service{
+		Image:         image(spec, "configarr"),
+		ContainerName: c.Installation.Name + "-configarr",
+		Environment:   env,
+		Volumes:       []string{filepath.Join(c.Installation.Root, "config", "configarr") + ":/app/config"},
+		Restart:       "no",
+		Networks:      []string{"arrpilot"},
+		Profiles:      []string{"tools"},
+		Labels:        map[string]string{"io.arrpilot.managed": "true", "io.arrpilot.service": "configarr"},
+		SecurityOpt:   []string{"no-new-privileges:true"},
+	}
+}
+
+// homarrService renders Homarr v1 with the encryption key it requires at
+// startup. The key is generated once per installation and persisted in the
+// generated compose/.env file, because losing it makes the existing SQLite
+// database unreadable.
+func homarrService(c config.Config, spec config.Service) Service {
+	env := []string{
+		"TZ=" + c.Installation.Timezone,
+		"SECRET_ENCRYPTION_KEY=${ARRPILOT_HOMARR_SECRET_ENCRYPTION_KEY:?generated in compose/.env}",
+	}
+	sort.Strings(env)
+	return Service{
+		Image:         image(spec, "homarr"),
+		ContainerName: c.Installation.Name + "-homarr",
+		Environment:   env,
+		Volumes:       []string{filepath.Join(c.Installation.Root, "config", "homarr") + ":/appdata"},
+		Ports:         []string{fmt.Sprintf("%s:%d:7575", exposeHost(c), spec.Port)},
+		Restart:       "unless-stopped",
+		Networks:      []string{"arrpilot"},
+		Labels:        map[string]string{"io.arrpilot.managed": "true", "io.arrpilot.service": "homarr"},
+		SecurityOpt:   []string{"no-new-privileges:true"},
+	}
+}
+
+func exposeHost(c config.Config) string {
+	if c.Network.Exposure == "lan" {
+		return "0.0.0.0"
+	}
+	return "127.0.0.1"
+}
+
 // Caddyfile renders a reverse-proxy configuration for every enabled web
 // service. Hostnames use the installation name, e.g. sonarr.home-media.local.
 func Caddyfile(c config.Config) string {
@@ -283,9 +350,16 @@ func WriteAssets(c config.Config) ([]string, error) {
 	if c.Services.Gluetun.Enabled {
 		envExample += "\n# Gluetun VPN (used for the VPN_SERVICE_PROVIDER placeholder in compose.yaml)\nARRPILOT_VPN_SERVICE_PROVIDER=\n"
 	}
+	if c.Services.Homarr.Enabled {
+		envExample += "\n# Homarr encrypts its local database with this key; losing it makes the database unreadable.\nARRPILOT_HOMARR_SECRET_ENCRYPTION_KEY=\n"
+	}
+	envContents, err := envFile(root, c)
+	if err != nil {
+		return nil, err
+	}
 	files := map[string][]byte{
 		"compose.yaml":        compose,
-		".env":                []byte("# ArrPilot manages non-secret runtime settings. Secrets are stored separately.\n"),
+		".env":                envContents,
 		".env.example":        []byte(envExample),
 		"README.generated.md": []byte(generatedReadme(c)),
 	}
@@ -303,6 +377,14 @@ func WriteAssets(c config.Config) ([]string, error) {
 		p := filepath.Join(c.Installation.Root, "config", "recyclarr", "recyclarr.yaml")
 		if err := atomicWrite(p, rendered, 0600); err != nil {
 			return nil, err
+		}
+	}
+	if c.Services.Configarr.Enabled {
+		p := filepath.Join(c.Installation.Root, "config", "configarr", "config.yml")
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			if err := atomicWrite(p, []byte(configarrStarterConfig), 0600); err != nil {
+				return nil, err
+			}
 		}
 	}
 	var paths []string
@@ -349,6 +431,89 @@ func atomicWrite(path string, b []byte, mode os.FileMode) error {
 	}
 	return os.Rename(temp, path)
 }
+
+// configarrStarterConfig is written once so the first `arrpilot configarr`
+// run works out of the box (Configarr exits non-zero without a config file).
+// Every instance is disabled until the operator fills in the URL and key.
+const configarrStarterConfig = `# ArrPilot: starter Configarr configuration.
+#
+# Configarr syncs TRaSH-Guides custom formats, quality profiles and quality
+# definitions into Sonarr/Radarr. Set base_url and api_key (!env or !secret)
+# on the instances you want to sync, drop the matching *Enabled: false line,
+# then run: arrpilot configarr
+#
+# Full reference: https://configarr.de/docs/configuration/config-file
+sonarrEnabled: false
+radarrEnabled: false
+prowlarrEnabled: false
+whisparrEnabled: false
+readarrEnabled: false
+chaptarrEnabled: false
+lidarrEnabled: false
+
+#sonarr:
+#  main:
+#    base_url: http://sonarr:8989
+#    api_key: !env SONARR_API_KEY
+#    quality_definition:
+#      type: series
+#    include:
+#      - template: sonarr-quality-definition-series
+#      - template: sonarr-v4-quality-profile-web-1080p
+#      - template: sonarr-v4-custom-formats-web-1080p
+#
+#radarr:
+#  main:
+#    base_url: http://radarr:7878
+#    api_key: !env RADARR_API_KEY
+#    quality_definition:
+#      type: movie
+#    include:
+#      - template: radarr-quality-definition-movie
+#      - template: radarr-quality-profile-web-1080p
+#      - template: radarr-custom-formats-web-1080p
+`
+
+// envFile renders the compose/.env file, preserving operator-added lines and
+// any previously generated Homarr encryption key so a redeploy keeps the
+// existing Homarr database readable.
+func envFile(root string, c config.Config) ([]byte, error) {
+	envPath := filepath.Join(root, ".env")
+	var kept []string
+	homarrKey := ""
+	if b, err := os.ReadFile(envPath); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "ARRPILOT_HOMARR_SECRET_ENCRYPTION_KEY=") {
+				homarrKey = strings.TrimSpace(strings.TrimPrefix(trimmed, "ARRPILOT_HOMARR_SECRET_ENCRYPTION_KEY="))
+				continue
+			}
+			if trimmed == "" || strings.HasPrefix(trimmed, "# ArrPilot manages") || strings.HasPrefix(trimmed, "# Homarr encrypts") {
+				continue
+			}
+			kept = append(kept, line)
+		}
+	}
+	var b strings.Builder
+	b.WriteString("# ArrPilot manages non-secret runtime settings. Secrets are stored separately.\n")
+	if c.Services.Homarr.Enabled {
+		if homarrKey == "" {
+			var buf [32]byte
+			if _, err := rand.Read(buf[:]); err != nil {
+				return nil, fmt.Errorf("generate homarr encryption key: %w", err)
+			}
+			homarrKey = hex.EncodeToString(buf[:])
+		}
+		b.WriteString("# Homarr encrypts its local database with this key; losing it makes the database unreadable.\n")
+		fmt.Fprintf(&b, "ARRPILOT_HOMARR_SECRET_ENCRYPTION_KEY=%s\n", homarrKey)
+	}
+	for _, line := range kept {
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	return []byte(b.String()), nil
+}
+
 func generatedReadme(c config.Config) string {
 	return "# " + c.Installation.Name + "\n\nGenerated by ArrPilot. Start: `docker compose -f compose.yaml up -d`. Stop: `docker compose -f compose.yaml down`. Config root: `" + c.Installation.Root + "`. Data is consistently mounted at `/data`. Back up the configuration directory before updates.\n"
 }

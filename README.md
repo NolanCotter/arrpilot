@@ -32,11 +32,11 @@ Read [architecture.md](docs/architecture.md) for boundaries and safety guarantee
 
 ## Commands
 
-`init`, `plan`, `install`, `status`, `doctor`, `repair`, `configure`, `services`, `logs`, `backup`, `restore`, `update`, `rollback`, `export`, `import-encrypted`, `import`, `quality`, `recyclarr`, `support`, `uninstall`, and `version` are available.
+`init`, `plan`, `install`, `status`, `doctor`, `repair`, `configure`, `services`, `logs`, `backup`, `restore`, `update`, `rollback`, `export`, `import-encrypted`, `import`, `quality`, `recyclarr`, `configarr`, `support`, `uninstall`, and `version` are available.
 
 - `import --from <root>` builds an `arrpilot.yaml` from an existing installation (Compose file and/or service config directories); it only reads the source.
 - `backup [dir]` writes a checksummed config backup; `restore <dir> --force` verifies and restores it (`--dry-run` verifies only).
 - `export <file>` writes an AES-256-GCM encrypted backup; the passphrase comes from `ARRPILOT_BACKUP_PASSPHRASE`. `import-encrypted <file>` restores one.
-- `quality [preset]` lists or sets a quality preset (`balanced`, `web-1080p`, `remux-2160p`, `uhd-mixed`, `custom`); `recyclarr` runs a Recyclarr sync when enabled in config.
+- `quality [preset]` lists or sets a quality preset (`balanced`, `web-1080p`, `remux-2160p`, `uhd-mixed`, `custom`); `recyclarr` runs a Recyclarr sync when enabled in config; `configarr` runs a one-off Configarr sync from `config/configarr/config.yml`.
 - `support [file]` writes a redacted diagnostics bundle.
 - `uninstall [--purge-config]` stops the project and removes ArrPilot-generated files; user data is never removed.

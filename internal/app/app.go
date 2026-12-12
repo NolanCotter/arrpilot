@@ -313,6 +313,19 @@ func RecyclarrWithRunner(ctx context.Context, c config.Config, runner deploy.Run
 	return deploy.RunRecyclarr(ctx, c, runner)
 }
 
+// Configarr runs the one-off Configarr sync against the generated
+// config/compose project.
+func Configarr(ctx context.Context, c config.Config) error {
+	return ConfigarrWithRunner(ctx, c, deploy.CommandRunner{})
+}
+
+func ConfigarrWithRunner(ctx context.Context, c config.Config, runner deploy.Runner) error {
+	if !c.Services.Configarr.Enabled {
+		return fmt.Errorf("configarr is not enabled (set services.configarr.enabled: true and rerun install)")
+	}
+	return deploy.RunConfigarr(ctx, c, runner)
+}
+
 // collectKeys gathers *arr API keys from service config files plus optional
 // tokens supplied through the environment (never persisted in YAML).
 func collectKeys(ctx context.Context, c config.Config) (map[string]string, error) {

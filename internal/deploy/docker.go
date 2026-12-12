@@ -54,6 +54,13 @@ func RunRecyclarr(ctx context.Context, c config.Config, r Runner) error {
 	return compose(ctx, c, r, "run", "--rm", "recyclarr", "sync")
 }
 
+// RunConfigarr executes a one-off Configarr sync through the tools profile.
+// Configarr is a batch job (no HTTP listener), so it is started with
+// `compose run` instead of `compose up`.
+func RunConfigarr(ctx context.Context, c config.Config, r Runner) error {
+	return compose(ctx, c, r, "run", "--rm", "configarr")
+}
+
 func compose(ctx context.Context, c config.Config, r Runner, args ...string) error {
 	_, err := composeOutput(ctx, c, r, args...)
 	return err

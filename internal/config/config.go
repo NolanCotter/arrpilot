@@ -159,7 +159,7 @@ func Default() Config {
 			SABnzbd:     Service{Port: 8081, Image: "lscr.io/linuxserver/sabnzbd:latest"},
 			Plex:        Service{Port: 32400, Image: "lscr.io/linuxserver/plex:latest"},
 			Emby:        Service{Port: 8097, Image: "lscr.io/linuxserver/emby:latest"},
-			Requestrr:   Service{Port: 4545, Image: "requestrr/requestrr:latest"},
+			Requestrr:   Service{Port: 4545, Image: "lscr.io/linuxserver/requestrr:latest"},
 			Configarr:   Service{Port: 3100, Image: "ghcr.io/raydak-labs/configarr:latest"},
 			Gluetun:     Service{Port: 8888, Image: "qmcgaw/gluetun:latest"},
 			Caddy:       Service{Port: 80, Image: "caddy:latest"},

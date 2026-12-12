@@ -194,6 +194,8 @@ func run(args []string) error {
 		return qualityCommand(o, c, fs.Arg(0))
 	case "recyclarr":
 		return app.Recyclarr(ctx, c)
+	case "configarr":
+		return app.Configarr(ctx, c)
 	case "support":
 		dest := fs.Arg(0)
 		if dest == "" {
