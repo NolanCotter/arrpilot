@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/arrpilot/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/config"
 	"gopkg.in/yaml.v3"
 )
 

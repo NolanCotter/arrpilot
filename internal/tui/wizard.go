@@ -2,7 +2,7 @@ package tui
 
 import (
 	"fmt"
-	"github.com/arrpilot/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/config"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )

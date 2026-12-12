@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/arrpilot/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/config"
 )
 
 type Runner interface {

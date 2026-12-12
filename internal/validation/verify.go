@@ -3,8 +3,8 @@ package validation
 import (
 	"context"
 	"fmt"
-	"github.com/arrpilot/arrpilot/internal/config"
-	"github.com/arrpilot/arrpilot/internal/integrations"
+	"github.com/NolanCotter/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/integrations"
 	"sort"
 	"strings"
 )

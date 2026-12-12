@@ -1,7 +1,7 @@
 package integrations
 
 import (
-	"github.com/arrpilot/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/config"
 	"os"
 	"path/filepath"
 	"testing"

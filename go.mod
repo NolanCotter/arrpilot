@@ -1,4 +1,4 @@
-module github.com/arrpilot/arrpilot
+module github.com/NolanCotter/arrpilot
 
 go 1.24.0
 

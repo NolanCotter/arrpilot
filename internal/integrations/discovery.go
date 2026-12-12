@@ -3,7 +3,7 @@ package integrations
 import (
 	"encoding/xml"
 	"fmt"
-	"github.com/arrpilot/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/config"
 	"os"
 	"path/filepath"
 	"strings"

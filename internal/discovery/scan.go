@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/arrpilot/arrpilot/internal/config"
+	"github.com/NolanCotter/arrpilot/internal/config"
 )
 
 type Report struct {
