@@ -15,6 +15,7 @@ import (
 	"github.com/NolanCotter/arrpilot/internal/config"
 	"github.com/NolanCotter/arrpilot/internal/discovery"
 	"github.com/NolanCotter/arrpilot/internal/quality"
+	"github.com/NolanCotter/arrpilot/internal/secrets"
 	"github.com/NolanCotter/arrpilot/internal/tui"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -151,7 +152,7 @@ func run(args []string) error {
 		if source == "" {
 			return fmt.Errorf("import-encrypted requires a source export file argument")
 		}
-		passphrase := os.Getenv("ARRPILOT_BACKUP_PASSPHRASE")
+		passphrase := secrets.Lookup("ARRPILOT_BACKUP_PASSPHRASE", "arrpilot-backup-passphrase")
 		if passphrase == "" {
 			return fmt.Errorf("ARRPILOT_BACKUP_PASSPHRASE is required for encrypted import")
 		}
@@ -175,7 +176,7 @@ func run(args []string) error {
 		if dest == "" {
 			return fmt.Errorf("export requires a destination file argument")
 		}
-		passphrase := os.Getenv("ARRPILOT_BACKUP_PASSPHRASE")
+		passphrase := secrets.Lookup("ARRPILOT_BACKUP_PASSPHRASE", "arrpilot-backup-passphrase")
 		if passphrase == "" {
 			return fmt.Errorf("ARRPILOT_BACKUP_PASSPHRASE is required for encrypted export")
 		}

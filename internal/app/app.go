@@ -15,6 +15,7 @@ import (
 	"github.com/NolanCotter/arrpilot/internal/discovery"
 	"github.com/NolanCotter/arrpilot/internal/importer"
 	"github.com/NolanCotter/arrpilot/internal/integrations"
+	"github.com/NolanCotter/arrpilot/internal/secrets"
 	"github.com/NolanCotter/arrpilot/internal/transaction"
 	"github.com/NolanCotter/arrpilot/internal/validation"
 )
@@ -345,7 +346,13 @@ func collectKeys(ctx context.Context, c config.Config) (map[string]string, error
 	}
 	for id, env := range envTokens {
 		if named, _ := c.ServiceByID(id); named.Service.Enabled {
-			if v := strings.TrimSpace(os.Getenv(env)); v != "" {
+			// Env first, then the OS keyring (secret-tool) under
+			// arrpilot-<id>-api-key (arrpilot-plex-token for Plex).
+			keyringName := "arrpilot-" + id + "-api-key"
+			if id == "plex" {
+				keyringName = "arrpilot-plex-token"
+			}
+			if v := secrets.Lookup(env, keyringName); v != "" {
 				keys[id] = v
 			}
 		}
@@ -379,12 +386,12 @@ func configureAll(ctx context.Context, c config.Config, keys map[string]string) 
 // configureCore wires qBittorrent (and SABnzbd categories) into the *arr
 // apps and Prowlarr indexers sync. Failures here abort the install.
 func configureCore(ctx context.Context, c config.Config, keys map[string]string) error {
-	password := os.Getenv("ARRPILOT_QBIT_PASSWORD")
+	password := secrets.Lookup("ARRPILOT_QBIT_PASSWORD", "arrpilot-qbittorrent-password")
 	if c.Services.QBittorrent.Enabled && strings.TrimSpace(password) == "" {
-		return fmt.Errorf("ARRPILOT_QBIT_PASSWORD is required to configure qBittorrent safely; generated credentials are not persisted")
+		return fmt.Errorf("ARRPILOT_QBIT_PASSWORD (or keyring arrpilot-qbittorrent-password) is required to configure qBittorrent safely; generated credentials are not persisted")
 	}
 	if c.Services.QBittorrent.Enabled {
-		user := os.Getenv("ARRPILOT_QBIT_USERNAME")
+		user := secrets.Lookup("ARRPILOT_QBIT_USERNAME", "arrpilot-qbittorrent-username")
 		if user == "" {
 			user = "admin"
 		}

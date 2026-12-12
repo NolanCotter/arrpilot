@@ -50,7 +50,7 @@
   `arrpilot.yaml` is recorded for an external scheduler; there is no daemon.
 - Secrets stay out of YAML: qBittorrent credentials and media-server tokens
   come from environment variables, and *arr/SABnzbd API keys are discovered
-  from service config files. There is no OS-keyring integration yet.
+  from service config files. Service tokens and the backup passphrase fall back to the OS keyring (`secret-tool`, service `arrpilot`) when their env vars are unset; see `internal/secrets`.
 - `uninstall` removes only journal-listed generated files (the Compose
   project directory) unless `--purge-config` is given; user data under the
   data paths is never removed.
