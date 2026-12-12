@@ -27,11 +27,40 @@ func Down(ctx context.Context, c config.Config, r Runner) error {
 func Validate(ctx context.Context, c config.Config, r Runner) error {
 	return compose(ctx, c, r, "config", "--quiet")
 }
+
+// Pull fetches fresh images for the project without starting anything.
+func Pull(ctx context.Context, c config.Config, r Runner) error {
+	return compose(ctx, c, r, "pull")
+}
+
+// Logs returns recent Compose logs, optionally restricted to one service.
+func Logs(ctx context.Context, c config.Config, r Runner, service string) (string, error) {
+	args := []string{"logs", "--no-color", "--tail=200"}
+	if strings.TrimSpace(service) != "" {
+		args = append(args, service)
+	}
+	out, err := composeOutput(ctx, c, r, args...)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+// RunRecyclarr executes a one-off Recyclarr sync through the tools profile.
+func RunRecyclarr(ctx context.Context, c config.Config, r Runner) error {
+	return compose(ctx, c, r, "run", "--rm", "recyclarr", "sync")
+}
+
 func compose(ctx context.Context, c config.Config, r Runner, args ...string) error {
+	_, err := composeOutput(ctx, c, r, args...)
+	return err
+}
+
+func composeOutput(ctx context.Context, c config.Config, r Runner, args ...string) ([]byte, error) {
 	a := append([]string{"compose", "-f", ComposePath(c)}, args...)
 	out, err := r.Run(ctx, "docker", a...)
 	if err != nil {
-		return fmt.Errorf("docker %s: %w: %s", strings.Join(a, " "), err, strings.TrimSpace(string(out)))
+		return out, fmt.Errorf("docker %s: %w: %s", strings.Join(a, " "), err, strings.TrimSpace(string(out)))
 	}
-	return nil
+	return out, nil
 }

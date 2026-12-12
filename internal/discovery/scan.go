@@ -38,7 +38,7 @@ func Scan(ctx context.Context, c config.Config) Report {
 	for _, port := range enabledPorts(c) {
 		r.Ports = append(r.Ports, checkPort(port))
 	}
-	for _, p := range []struct{ n, p string }{{"installation root", c.Installation.Root}, {"data", c.Paths.Data}, {"downloads", c.Paths.Downloads}, {"movies", c.Paths.Movies}, {"television", c.Paths.Television}} {
+	for _, p := range []struct{ n, p string }{{"installation root", c.Installation.Root}, {"data", c.Paths.Data}, {"downloads", c.Paths.Downloads}, {"movies", c.Paths.Movies}, {"television", c.Paths.Television}, {"music", c.Paths.Music}, {"backups", c.Paths.Backups}} {
 		r.PathChecks = append(r.PathChecks, pathCheck(p.n, p.p))
 	}
 	return r
@@ -80,10 +80,10 @@ func pathCheck(name, p string) Check {
 }
 func enabledPorts(c config.Config) []int {
 	var p []int
-	for _, s := range []config.Service{c.Services.Sonarr, c.Services.Radarr, c.Services.Prowlarr, c.Services.QBittorrent} {
-		if s.Enabled {
-			p = append(p, s.Port)
-		}
+	for _, s := range c.EnabledServices() {
+		// Gluetun publishes the download-client ports itself; its own
+		// proxy port is still probed.
+		p = append(p, s.Service.Port)
 	}
 	return p
 }
